@@ -377,8 +377,24 @@ fn getReposByYear(
     context.result.review_contributions +=
         stats.totalPullRequestReviewContributions;
 
+    // Only include repositories owned by the user. Otherwise, the stats are
+    // dominated by external repositories that the user has merely committed
+    // to, whose star and fork counts dwarf the user's own statistics.
+    const owned_prefix = try std.mem.concat(
+        context.arena.allocator(),
+        u8,
+        &.{ context.user, "/" },
+    );
+
     for (stats.commitContributionsByRepository) |x| {
         const raw_repo = x.repository;
+        if (!std.mem.startsWith(u8, raw_repo.nameWithOwner, owned_prefix)) {
+            std.log.debug(
+                "Skipping external repository {s}",
+                .{raw_repo.nameWithOwner},
+            );
+            continue;
+        }
         if (context.seen.get(raw_repo.nameWithOwner) orelse false) {
             std.log.debug(
                 "Skipping {s} (seen)",
