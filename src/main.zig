@@ -213,6 +213,8 @@ pub fn main(init: std.process.Init) !void {
         else
             null;
     defer if (exclude_langs) |exclude| allocator.free(exclude);
+    const exclude_lang_repos = try splitList(allocator, "*/lessons,lessons", " ,\t\r\n|\"'\x00");
+    defer allocator.free(exclude_lang_repos);
 
     var stats: Statistics = if (args.json_input_file) |path| stats: {
         const data = try readFile(allocator, io, path);
@@ -279,22 +281,24 @@ pub fn main(init: std.process.Init) !void {
         aggregate_stats.lines_changed += repository.lines_changed;
         aggregate_stats.views += repository.views;
         aggregate_stats.repos += 1;
-        if (repository.languages) |langs| for (langs) |language| {
-            if (glob.matchAny(exclude_langs orelse &.{}, language.name)) {
-                continue;
-            }
-            if (language.color) |color| {
-                try aggregate_stats.language_colors.put(
-                    allocator,
-                    language.name,
-                    color,
-                );
-            }
-            var total = aggregate_stats.languages.get(language.name) orelse 0;
-            total += language.size;
-            try aggregate_stats.languages.put(allocator, language.name, total);
-            aggregate_stats.languages_total += language.size;
-        };
+        if (!glob.matchAny(exclude_lang_repos, repository.name)) {
+            if (repository.languages) |langs| for (langs) |language| {
+                if (glob.matchAny(exclude_langs orelse &.{}, language.name)) {
+                    continue;
+                }
+                if (language.color) |color| {
+                    try aggregate_stats.language_colors.put(
+                        allocator,
+                        language.name,
+                        color,
+                    );
+                }
+                var total = aggregate_stats.languages.get(language.name) orelse 0;
+                total += language.size;
+                try aggregate_stats.languages.put(allocator, language.name, total);
+                aggregate_stats.languages_total += language.size;
+            };
+        }
     }
     aggregate_stats.languages.sort(struct {
         values: @TypeOf(aggregate_stats.languages.values()),
